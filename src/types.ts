@@ -54,6 +54,28 @@ export interface AuditLog {
   bizId?: string | null;
 }
 
+export interface LogEditRequest {
+  id: string;
+  txId: string;
+  bizId: string;
+  userId: string;
+  userName: string;
+  originalData: {
+    type: 'sale' | 'expense' | 'cash_count';
+    amount: number;
+    category?: string;
+    details?: string;
+  };
+  proposedData: {
+    amount: number;
+    category?: string;
+    details?: string;
+  };
+  status: 'pending' | 'accepted' | 'rejected';
+  time: string; // ISO timestamp string
+  adminMemo?: string;
+}
+
 export type OwnerTab = 'dashboard' | 'analytics' | 'businesses' | 'team' | 'logs' | 'settings';
 
 export type UserRole = 'owner' | 'employee';

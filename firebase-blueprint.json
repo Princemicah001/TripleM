@@ -70,6 +70,24 @@
         "bizId": { "type": "string", "description": "Optional branch connection link." }
       },
       "required": ["id", "action", "details", "time", "isAlert"]
+    },
+    "LogEditRequest": {
+      "title": "LogEditRequest",
+      "description": "Requests made by employees to edit historical calendar transaction logs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique request ID." },
+        "txId": { "type": "string", "description": "ID of target transaction." },
+        "bizId": { "type": "string", "description": "ID of associated business branch." },
+        "userId": { "type": "string", "description": "ID of requesting employee." },
+        "userName": { "type": "string", "description": "Name of requesting employee." },
+        "originalData": { "type": "object", "description": "Original transaction snapshot." },
+        "proposedData": { "type": "object", "description": "Proposed edited transaction details." },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"], "description": "Current authorization status." },
+        "time": { "type": "string", "description": "Request creation ISO timestamp." },
+        "adminMemo": { "type": "string", "description": "Optional administrative review memo." }
+      },
+      "required": ["id", "txId", "bizId", "userId", "userName", "originalData", "proposedData", "status", "time"]
     }
   },
   "firestore": {
@@ -92,6 +110,10 @@
     "logs": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Secure track audit stream log."
+    },
+    "edit_requests": {
+      "schema": { "$ref": "#/entities/LogEditRequest" },
+      "description": "Store cashier/manager edit request ledgers."
     }
   }
 }

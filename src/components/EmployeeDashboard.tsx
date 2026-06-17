@@ -11,9 +11,14 @@ import {
   Lock,
   User,
   Activity,
-  Award
+  Award,
+  Calendar,
+  Edit3,
+  ChevronLeft,
+  ArrowUpRight,
+  ArrowDownRight
 } from 'lucide-react';
-import { Business, Product, TeamMember, Transaction, CartItem } from '../types';
+import { Business, Product, TeamMember, Transaction, CartItem, LogEditRequest } from '../types';
 
 interface EmployeeDashboardProps {
   currentUser: TeamMember;
@@ -24,9 +29,11 @@ interface EmployeeDashboardProps {
   onLogout: () => void;
   onShowToast: (msg: string, isError?: boolean) => void;
   onUpdateProfile: (updated: TeamMember) => boolean;
+  onCreateEditRequest?: (txId: string, proposed: { amount: number; category?: string; details?: string }) => void;
+  editRequests?: LogEditRequest[];
 }
 
-type Mode = 'menu' | 'sale' | 'restock' | 'expense' | 'cash_count' | 'profile';
+type Mode = 'menu' | 'sale' | 'restock' | 'expense' | 'cash_count' | 'profile' | 'logs_calendar';
 
 export default function EmployeeDashboard({
   currentUser,
@@ -37,6 +44,8 @@ export default function EmployeeDashboard({
   onLogout,
   onShowToast,
   onUpdateProfile,
+  onCreateEditRequest,
+  editRequests,
 }: EmployeeDashboardProps) {
   const [mode, setMode] = useState<Mode>('menu');
 
@@ -60,6 +69,16 @@ export default function EmployeeDashboard({
 
   // 4. Drawer reconciliation State
   const [cashActual, setCashActual] = useState<number | ''>('');
+
+  // 4b. Logs Calendar & Edit proposed states
+  const [currentMonth, setCurrentMonth] = useState<number>(new Date().getMonth());
+  const [currentYear, setCurrentYear] = useState<number>(new Date().getFullYear());
+  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
+
+  const [editingTxId, setEditingTxId] = useState<string | null>(null);
+  const [proposedAmount, setProposedAmount] = useState<number | ''>('');
+  const [proposedCategory, setProposedCategory] = useState<string>('');
+  const [proposedDetails, setProposedDetails] = useState<string>('');
 
   // 5. Profile Edit State
   const [profileName, setProfileName] = useState(currentUser.name || '');
@@ -291,6 +310,53 @@ export default function EmployeeDashboard({
     setCashActual('');
   };
 
+  // --- LOGS CALENDAR HELPERS ---
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const handleMonthChange = (offset: number) => {
+    let nextMonth = currentMonth + offset;
+    let nextYear = currentYear;
+    if (nextMonth > 11) {
+      nextMonth = 0;
+      nextYear++;
+    } else if (nextMonth < 0) {
+      nextMonth = 11;
+      nextYear--;
+    }
+    setCurrentMonth(nextMonth);
+    setCurrentYear(nextYear);
+    setSelectedDateStr(null);
+    setEditingTxId(null);
+  };
+
+  const handleEditRequestSubmit = (txId: string) => {
+    if (proposedAmount === '' || Number(proposedAmount) < 0) {
+      onShowToast('Please provide a valid proposed amount.', true);
+      return;
+    }
+    if (!proposedDetails.trim()) {
+      onShowToast('Please state the reason for this log adjustment request.', true);
+      return;
+    }
+
+    if (onCreateEditRequest) {
+      onCreateEditRequest(txId, {
+        amount: Number(proposedAmount),
+        category: proposedCategory || undefined,
+        details: proposedDetails.trim(),
+      });
+    }
+
+    // Reset editing state
+    setEditingTxId(null);
+    setProposedAmount('');
+    setProposedCategory('');
+    setProposedDetails('');
+  };
+
   // --- RENDERING ROUTER ---
 
   // LOCKED SCENARIO
@@ -407,6 +473,27 @@ export default function EmployeeDashboard({
                 <span className="font-extrabold text-slate-850 text-xs uppercase tracking-wider">
                   Cash Audit
                 </span>
+              </button>
+
+              <button
+                id="btn-logs-calendar"
+                onClick={() => setMode('logs_calendar')}
+                className="col-span-2 bg-slate-900 text-white p-4 rounded-2xl border border-slate-800 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-800 active:scale-98 transition shadow-xs h-20 px-6 group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-slate-800 text-amber-400 rounded-xl flex items-center justify-center border border-slate-700">
+                    <Calendar className="w-5 h-5" />
+                  </div>
+                  <div className="text-left">
+                    <span className="block font-black text-xs uppercase tracking-wider text-slate-100">
+                      Logs Calendar & Edits
+                    </span>
+                    <span className="block text-[10px] text-slate-400 font-medium">
+                      View past logs and request edit corrections
+                    </span>
+                  </div>
+                </div>
+                <ArrowRight className="w-5 h-5 text-slate-500 group-hover:text-amber-400 transition" />
               </button>
             </div>
 
@@ -893,6 +980,264 @@ export default function EmployeeDashboard({
                 </div>
               </form>
             </div>
+          </div>
+        )}
+
+        {mode === 'logs_calendar' && (
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden pb-4 space-y-6 animate-fade-in font-sans">
+            {/* Header */}
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <button
+                onClick={() => {
+                  setMode('menu');
+                  setSelectedDateStr(null);
+                  setEditingTxId(null);
+                }}
+                className="flex items-center gap-1 text-slate-500 hover:text-slate-900 font-bold text-xs transition cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" /> Menu
+              </button>
+              <h3 className="font-extrabold text-slate-900 text-sm tracking-tight">Logs Calendar</h3>
+              <div className="w-12 block" /> {/* spacer */}
+            </div>
+
+            {/* Calendar Controls */}
+            <div className="px-5">
+              <div className="bg-slate-50 rounded-xl border border-slate-150 p-3.5 flex items-center justify-between">
+                <button
+                  onClick={() => handleMonthChange(-1)}
+                  className="p-1 px-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                </button>
+                <h4 className="font-black text-xs uppercase tracking-wider text-slate-900">
+                  {monthNames[currentMonth]} {currentYear}
+                </h4>
+                <button
+                  onClick={() => handleMonthChange(1)}
+                  className="p-1 px-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Calendar Grid */}
+            <div className="px-5">
+              <div className="grid grid-cols-7 gap-1.5 text-center mb-1">
+                {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => (
+                  <span key={w} className="text-[10px] font-black text-slate-400 uppercase tracking-widest py-1">
+                    {w}
+                  </span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {Array(new Date(currentYear, currentMonth, 1).getDay()).fill(null).map((_, idx) => (
+                  <div key={`blank-${idx}`} className="aspect-square bg-slate-50/20 border border-transparent" />
+                ))}
+
+                {Array.from({ length: new Date(currentYear, currentMonth + 1, 0).getDate() }, (_, i) => i + 1).map((dayNum) => {
+                  const cellDate = new Date(currentYear, currentMonth, dayNum);
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const isPastDate = cellDate.getTime() < today.getTime();
+
+                  const pad = (n: number) => String(n).padStart(2, '0');
+                  const cellDateStr = `${currentYear}-${pad(currentMonth + 1)}-${pad(dayNum)}`;
+
+                  const dayTxs = transactions.filter((t) => {
+                    const txDateStr = t.time.split('T')[0];
+                    return txDateStr === cellDateStr && t.bizId === currentUser.bizId;
+                  });
+
+                  const isSelected = selectedDateStr === cellDateStr;
+
+                  return (
+                    <button
+                      key={`day-${dayNum}`}
+                      disabled={!isPastDate}
+                      onClick={() => {
+                        setSelectedDateStr(cellDateStr);
+                        setEditingTxId(null);
+                      }}
+                      className={`aspect-square rounded-xl border flex flex-col justify-between p-1.5 transition ${
+                        !isPastDate
+                          ? 'bg-slate-50/50 border-slate-100 text-slate-300 cursor-not-allowed opacity-40'
+                          : isSelected
+                          ? 'bg-slate-950 border-slate-950 text-white shadow-md font-extrabold scale-102'
+                          : 'bg-white border-slate-150 hover:bg-slate-50 cursor-pointer text-slate-800'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{dayNum}</span>
+                      
+                      {/* Badge or indicator */}
+                      {isPastDate && dayTxs.length > 0 && (
+                        <span className={`w-full text-center text-[8px] px-0.5 rounded-sm truncate ${
+                          isSelected ? 'bg-white/20 text-white font-extrabold' : 'bg-amber-100 text-amber-800 font-extrabold'
+                        }`}>
+                          {dayTxs.length} tx
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selected Date Past Logs Panel */}
+            {selectedDateStr && (
+              <div className="border-t border-slate-100 p-5 space-y-4 bg-slate-50/40">
+                <div className="flex justify-between items-center bg-slate-100/50 border border-slate-200/50 rounded-xl p-3">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-900">
+                      Past Date logs: {new Date(selectedDateStr).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                    </h4>
+                    <p className="text-[10px] text-slate-500 font-medium">Viewing register history for the current outlet branch.</p>
+                  </div>
+                  <span className="bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full">
+                    Read Only
+                  </span>
+                </div>
+
+                {transactions.filter((t) => t.time.split('T')[0] === selectedDateStr && t.bizId === currentUser.bizId).length === 0 ? (
+                  <div className="text-center py-6 border border-dashed border-slate-200 bg-white rounded-xl text-slate-405 font-bold text-xs">
+                    No transaction entries found on this past date.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {transactions
+                      .filter((t) => t.time.split('T')[0] === selectedDateStr && t.bizId === currentUser.bizId)
+                      .map((tx) => {
+                        const existingReq = editRequests?.find((r) => r.txId === tx.id);
+                        const isEditing = editingTxId === tx.id;
+
+                        return (
+                          <div key={tx.id} id={`tx-card-${tx.id}`} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
+                            <div className="flex justify-between items-start gap-4">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="capitalize font-black text-xs text-slate-900">{tx.type}</span>
+                                  <span className="text-[10px] text-slate-400 font-bold">
+                                    {new Date(tx.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                </div>
+                                {tx.category && (
+                                  <p className="text-[10px] text-slate-500 font-extrabold mt-0.5">{tx.category}</p>
+                                )}
+                                {tx.details && (
+                                  <p className="text-[10px] text-slate-400 italic truncate mt-0.5">"{tx.details}"</p>
+                                )}
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="font-extrabold text-xs text-slate-900 block">KSh {tx.amount.toLocaleString()}</span>
+                              </div>
+                            </div>
+
+                            {/* Request / Action Overlay */}
+                            {existingReq ? (
+                              <div className="bg-slate-50 border border-slate-150 p-2 text-[10px] rounded flex justify-between items-center">
+                                <div className="min-w-0 pr-2">
+                                  <span className="font-extrabold text-slate-700 block">
+                                    ✏️ Adjustment Request Submitted:
+                                  </span>
+                                  <span className="text-slate-500 mt-0.5 block font-bold truncate">
+                                    Proposed Amount: KSh {existingReq.proposedData.amount.toLocaleString()} 
+                                    {existingReq.proposedData.details && ` - "${existingReq.proposedData.details}"`}
+                                  </span>
+                                </div>
+                                <span className={`shrink-0 font-extrabold uppercase px-1.5 py-0.5 rounded text-[8px] border ml-2 ${
+                                  existingReq.status === 'pending'
+                                    ? 'bg-amber-100 border-amber-200 text-amber-800'
+                                    : existingReq.status === 'accepted'
+                                    ? 'bg-emerald-100 border-emerald-200 text-emerald-800 animate-pulse'
+                                    : 'bg-rose-100 border-rose-200 text-rose-800'
+                                }`}>
+                                  {existingReq.status}
+                                </span>
+                              </div>
+                            ) : (
+                              !isEditing && (
+                                <button
+                                  id={`btn-request-edit-${tx.id}`}
+                                  onClick={() => {
+                                    setEditingTxId(tx.id);
+                                    setProposedAmount(tx.amount);
+                                    setProposedCategory(tx.category || '');
+                                    setProposedDetails('');
+                                  }}
+                                  className="w-full flex items-center justify-center gap-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[10px] py-1.5 rounded-lg transition font-extrabold cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5 text-slate-500" /> Request Adjustments on past register
+                                </button>
+                              )
+                            )}
+
+                            {/* Inline Edit Form */}
+                            {isEditing && (
+                              <div className="bg-amber-50/40 border border-amber-200/50 p-4 rounded-xl space-y-3 animate-fade-in text-[11px]">
+                                <h5 className="font-extrabold text-amber-900 tracking-tight text-xs uppercase">
+                                  Propose Adjustment Form
+                                </h5>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                  <div>
+                                    <label className="block font-bold text-slate-600 mb-1">Proposed Amount (KSh)</label>
+                                    <input
+                                      type="number"
+                                      value={proposedAmount}
+                                      onChange={(e) => setProposedAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                                      placeholder="KSh"
+                                      className="w-full border border-slate-200 rounded-lg p-2 font-bold outline-none bg-white text-xs"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block font-bold text-slate-600 mb-1">Proposed Category (if relevant)</label>
+                                    <input
+                                      type="text"
+                                      value={proposedCategory}
+                                      onChange={(e) => setProposedCategory(e.target.value)}
+                                      placeholder="Category"
+                                      className="w-full border border-slate-200 rounded-lg p-2 font-bold outline-none bg-white text-xs"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label className="block font-bold text-slate-600 mb-1">Detailed Reason for adjustment memo (required)</label>
+                                  <textarea
+                                    value={proposedDetails}
+                                    onChange={(e) => setProposedDetails(e.target.value)}
+                                    placeholder="State corrected item details or specific transaction typo reason..."
+                                    rows={2}
+                                    className="w-full border border-slate-200 rounded-lg p-2 font-medium outline-none bg-white text-xs resize-none"
+                                  />
+                                </div>
+
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => setEditingTxId(null)}
+                                    className="flex-1 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-lg cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    id={`btn-submit-${tx.id}`}
+                                    onClick={() => handleEditRequestSubmit(tx.id)}
+                                    className="flex-1 py-2 bg-slate-950 text-white hover:bg-slate-900 font-bold rounded-lg cursor-pointer transition shadow-xs"
+                                  >
+                                    Submit For Authorization
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

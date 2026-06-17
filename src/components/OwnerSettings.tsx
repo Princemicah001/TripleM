@@ -1,12 +1,21 @@
 import React, { useState } from 'react';
-import { Sliders, Save, RotateCcw, Shield, ShieldCheck } from 'lucide-react';
+import { Sliders, Save, RotateCcw, Shield, ShieldCheck, Mail, Phone, Lock, User } from 'lucide-react';
 
 interface OwnerSettingsProps {
   enterpriseName: string;
   lowStockThreshold: number;
-  onSaveSettings: (name: string, lowStock: number) => void;
+  onSaveSettings: (
+    name: string, 
+    lowStock: number, 
+    phone?: string, 
+    pin?: string, 
+    username?: string, 
+    googleEmail?: string
+  ) => void;
   ownerPhone?: string;
   ownerPin?: string;
+  ownerUsername?: string;
+  ownerGoogleEmail?: string;
 }
 
 export default function OwnerSettings({
@@ -15,18 +24,37 @@ export default function OwnerSettings({
   onSaveSettings,
   ownerPhone = '0712345678',
   ownerPin = '4321',
+  ownerUsername = 'admin',
+  ownerGoogleEmail = 'micahprincemicah001@gmail.com',
 }: OwnerSettingsProps) {
   const [name, setName] = useState(enterpriseName);
   const [lowStock, setLowStock] = useState(lowStockThreshold);
+  
+  // Admin Login credentials form states
+  const [phone, setPhone] = useState(ownerPhone);
+  const [pin, setPin] = useState(ownerPin);
+  const [username, setUsername] = useState(ownerUsername);
+  const [googleEmail, setGoogleEmail] = useState(ownerGoogleEmail);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveSettings(name, lowStock);
+    onSaveSettings(
+      name, 
+      lowStock, 
+      phone.trim(), 
+      pin.trim(), 
+      username.trim(), 
+      googleEmail.trim().toLowerCase()
+    );
   };
 
   const handleReset = () => {
     setName('TrippleM');
     setLowStock(15);
+    setPhone('0712345678');
+    setPin('4321');
+    setUsername('admin');
+    setGoogleEmail('micahprincemicah001@gmail.com');
   };
 
   return (
@@ -37,7 +65,7 @@ export default function OwnerSettings({
           <Sliders className="w-5 h-5 text-slate-500" /> Administrative Settings
         </h2>
         <p className="text-slate-500 text-xs mt-0.5">
-          Configure general preferences and enterprise operational parameters.
+          Configure general preferences, enterprise operational parameters, and administrator authentication.
         </p>
       </div>
 
@@ -59,13 +87,15 @@ export default function OwnerSettings({
 
           <div className="bg-emerald-50/50 border border-emerald-150 p-5 rounded-2xl space-y-3">
             <h4 className="font-bold text-emerald-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Admin Access
+              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Active Credentials
             </h4>
             <p className="text-[11px] text-emerald-850 leading-relaxed">
-              To log in as the system owner from any device or register, use the following executive credentials:
+              To log in as the system owner from any device or register, use any of the configured identifiers and PIN:
             </p>
-            <div className="bg-white p-3 rounded-lg border border-emerald-100 text-xs font-mono text-slate-700 space-y-1 shadow-xs">
+            <div className="bg-white p-3 rounded-lg border border-emerald-100 text-xs font-mono text-slate-705 space-y-1.5 shadow-xs">
+              <div>Username: <strong className="text-slate-900">{ownerUsername}</strong></div>
               <div>Phone: <strong className="text-slate-900">{ownerPhone}</strong></div>
+              <div className="truncate">Email: <strong className="text-slate-900">{ownerGoogleEmail}</strong></div>
               <div>PIN Code: <strong className="text-slate-900">{ownerPin}</strong></div>
             </div>
           </div>
@@ -114,6 +144,75 @@ export default function OwnerSettings({
                   Triggers warning badges for products whose counts drop below this current quantity.
                 </p>
               </div>
+            </div>
+
+            {/* Setting Item 3: Admin User Credentials */}
+            <div className="p-5 md:p-6 space-y-5">
+              <h3 className="text-xs font-bold text-slate-950 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-105 pb-2">
+                <Shield className="w-4 h-4 text-slate-500" /> Executive Authentication Profiles
+              </h3>
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                    <User className="w-3 h-3 text-slate-400" /> Admin Username
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="w-full border border-slate-250 p-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
+                    placeholder="e.g. admin"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-slate-400" /> Admin Phone
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full border border-slate-250 p-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
+                    placeholder="e.g. 0712345678"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                    <Mail className="w-3 h-3 text-slate-400" /> Google Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    className="w-full border border-slate-250 p-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
+                    placeholder="e.g. micahprincemicah001@gmail.com"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-slate-400" /> Admin PIN (Password)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    className="w-full border border-slate-250 p-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
+                    placeholder="e.g. 4321"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[10px] text-slate-450 leading-relaxed italic bg-slate-50 p-3 rounded-lg border border-slate-100">
+                Tip: Once linked, you can log in securely using your configured standard credentials (Username, PIN, or Phone) or authenticate instantly with Google!
+              </p>
             </div>
 
             {/* Bottom Form Actions */}

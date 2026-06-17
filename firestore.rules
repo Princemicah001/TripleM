@@ -119,6 +119,11 @@ service cloud.firestore {
       allow write: if isOwner() || (isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()));
     }
 
+    // 7. Historical Log Edit Requests
+    match /edit_requests/{reqId} {
+      allow read, write: if isSignedIn();
+    }
+
     // Test route
     match /test/{testId} {
       allow read, write: if true;

@@ -23,7 +23,8 @@ import {
   AuditLog,
   OwnerTab,
   CurrentUser,
-  CartItem
+  CartItem,
+  LogEditRequest
 } from './types';
 
 import {
@@ -39,7 +40,9 @@ import {
   getLogs,
   saveLogs,
   logAction,
-  subscribeToDBChanges
+  subscribeToDBChanges,
+  getEditRequests,
+  saveEditRequests
 } from './db';
 
 import Sidebar from './components/Sidebar';
@@ -102,6 +105,9 @@ export default function App() {
   const [logs, setLogs] = useState<AuditLog[]>(() => {
     try { return getLogs(); } catch { return []; }
   });
+  const [editRequests, setEditRequests] = useState<LogEditRequest[]>(() => {
+    try { return getEditRequests(); } catch { return []; }
+  });
 
   // Toast status
   const [toast, setToast] = useState<{ message: string; isError?: boolean } | null>(null);
@@ -111,14 +117,72 @@ export default function App() {
   const [currencySymbol, setCurrencySymbol] = useState(() => 'KSh');
   const [lowStockThreshold, setLowStockThreshold] = useState(() => Number(localStorage.getItem('tm_setting_low_stock_threshold') || '15'));
 
-  const handleSaveSettings = (name: string, lowStock: number) => {
+  const handleSaveSettings = (
+    name: string, 
+    lowStock: number, 
+    phone?: string, 
+    pin?: string, 
+    username?: string, 
+    googleEmail?: string
+  ) => {
     setEnterpriseName(name);
     setLowStockThreshold(lowStock);
     localStorage.setItem('tm_setting_enterprise_name', name);
     localStorage.setItem('tm_setting_currency_symbol', 'KSh');
     localStorage.setItem('tm_setting_low_stock_threshold', String(lowStock));
-    logAction('Settings Configured', `Enterprise defaults customized: Name: "${name}", Low Stock Threshold: ${lowStock}.`);
-    showToastMsg('Preferences updated successfully.');
+
+    if (phone) {
+      setOwnerPhone(phone);
+      localStorage.setItem('tm_owner_phone', phone);
+    }
+    if (pin) {
+      setOwnerPin(pin);
+      localStorage.setItem('tm_owner_pin', pin);
+    }
+    if (username) {
+      setOwnerUsername(username);
+      localStorage.setItem('tm_owner_username', username);
+    }
+    if (googleEmail) {
+      setOwnerGoogleEmail(googleEmail.toLowerCase());
+      localStorage.setItem('tm_owner_google_email', googleEmail.toLowerCase());
+    }
+
+    // Now update the admin document inside Firestore team collection as well!
+    const nextTeam = team.map(member => {
+      if (member.id === 'admin' || member.role === 'owner') {
+        return {
+          ...member,
+          phone: phone || member.phone,
+          pin: pin || member.pin,
+          username: username || member.username,
+          googleEmail: googleEmail?.toLowerCase() || member.googleEmail,
+        };
+      }
+      return member;
+    });
+
+    const adminExists = team.some(member => member.id === 'admin' || member.role === 'owner');
+    if (!adminExists) {
+      const adminMock: TeamMember = {
+        id: 'admin',
+        name: 'Admin',
+        role: 'owner',
+        bizId: '',
+        status: 'active',
+        phone: phone || ownerPhone,
+        pin: pin || ownerPin,
+        username: username || ownerUsername,
+        googleEmail: googleEmail?.toLowerCase() || ownerGoogleEmail,
+      };
+      nextTeam.unshift(adminMock);
+    }
+
+    saveTeam(nextTeam);
+    setTeam(nextTeam);
+
+    logAction('Settings Configured', `Enterprise defaults customized: Name: "${name}", Low Stock: ${lowStock}. Admin credentials aligned.`);
+    showToastMsg('Preferences and login profile saved successfully.');
   };
 
   // Sync state with Storage on startup and listen for real-time Firestore updates
@@ -133,12 +197,67 @@ export default function App() {
     return unsubscribe;
   }, []);
 
+  // Synchronize dynamic owner credentials states when team list changes
+  useEffect(() => {
+    const adminDoc = team.find(t => t.id === 'admin' || t.role === 'owner');
+    if (adminDoc) {
+      let changed = false;
+      if (adminDoc.username && adminDoc.username !== ownerUsername) {
+        setOwnerUsername(adminDoc.username);
+        localStorage.setItem('tm_owner_username', adminDoc.username);
+        changed = true;
+      }
+      if (adminDoc.googleEmail && adminDoc.googleEmail.toLowerCase() !== ownerGoogleEmail.toLowerCase()) {
+        setOwnerGoogleEmail(adminDoc.googleEmail.toLowerCase());
+        localStorage.setItem('tm_owner_google_email', adminDoc.googleEmail.toLowerCase());
+        changed = true;
+      }
+      if (adminDoc.phone && adminDoc.phone !== ownerPhone) {
+        setOwnerPhone(adminDoc.phone);
+        localStorage.setItem('tm_owner_phone', adminDoc.phone);
+        changed = true;
+      }
+      if (adminDoc.pin && adminDoc.pin !== ownerPin) {
+        setOwnerPin(adminDoc.pin);
+        localStorage.setItem('tm_owner_pin', adminDoc.pin);
+        changed = true;
+      }
+      if (changed) {
+        refreshAllState();
+      }
+    } else {
+      // If no admin document found *ever* (e.g. database just loaded empty or initialized),
+      // we can automatically write/seed the admin document using credentials available in local storage
+      const currentOwnerPhone = localStorage.getItem('tm_owner_phone') || ownerPhone || '0712345678';
+      const currentOwnerPin = localStorage.getItem('tm_owner_pin') || ownerPin || '4321';
+      const currentOwnerGoogle = localStorage.getItem('tm_owner_google_email') || ownerGoogleEmail || 'micahprincemicah001@gmail.com';
+      const currentOwnerUsername = localStorage.getItem('tm_owner_username') || ownerUsername || 'admin';
+
+      const adminMock: TeamMember = {
+        id: 'admin',
+        name: 'Admin',
+        role: 'owner',
+        bizId: '',
+        status: 'active',
+        phone: currentOwnerPhone,
+        pin: currentOwnerPin,
+        googleEmail: currentOwnerGoogle,
+        username: currentOwnerUsername,
+      };
+      
+      const nextTeam = [adminMock, ...team];
+      saveTeam(nextTeam);
+      setTeam(nextTeam);
+    }
+  }, [team]);
+
   const refreshAllState = () => {
     setBusinesses(getBusinesses());
     setProducts(getProducts());
     setTeam(getTeam());
     setTransactions(getTransactions());
     setLogs(getLogs());
+    setEditRequests(getEditRequests());
   };
 
   const showToastMsg = (message: string, isError = false) => {
@@ -159,47 +278,100 @@ export default function App() {
       
       if (result.user && result.user.email) {
         const email = result.user.email.toLowerCase();
+        const phoneNumber = result.user.phoneNumber;
         
-        // 1. Check if owner
-        const savedOwnerGoogle = localStorage.getItem('tm_owner_google_email') || ownerGoogleEmail;
-        if (email === savedOwnerGoogle.toLowerCase()) {
-          const hqAdmin: CurrentUser = {
-            role: 'owner',
-            id: 'admin',
-            name: result.user.displayName || 'Admin',
-          };
-          setCurrentUser(hqAdmin);
-          localStorage.setItem('tm_active_session', JSON.stringify(hqAdmin));
-          setOwnerTab('dashboard');
-          logAction('Executive Console Loaded', `Google login success: ${email}`);
-          showToastMsg('Welcome, Administrative Controller!');
-          return;
-        }
-        
-        // 2. Check team
+        // Let's check team snapshot/memory cache (including seeded admin doc)
         const allStaff = getTeam();
-        const tm = allStaff.find(t => t.googleEmail && t.googleEmail.toLowerCase() === email);
+        
+        // 1. Check exact match by googleEmail
+        let tm = allStaff.find(t => t.googleEmail && t.googleEmail.toLowerCase() === email);
+        
+        // 2. If no exact match, check other fields and link simultaneously!
+        if (!tm) {
+          tm = allStaff.find(t => 
+            (t.username && t.username.toLowerCase() === email) ||
+            (t.phone && phoneNumber && t.phone === phoneNumber)
+          );
+          
+          if (tm) {
+            // Found matching profile! Link Google email simultaneously 
+            const updatedTeam = allStaff.map(t => {
+              if (t.id === tm!.id) {
+                return {
+                  ...t,
+                  googleEmail: email,
+                };
+              }
+              return t;
+            });
+            saveTeam(updatedTeam);
+            setTeam(updatedTeam);
+            logAction('Profile Auto-Linked', `Simultaneously linked Google Email ${email} to ${tm.name}'s register profile.`);
+            showToastMsg(`Simultaneously linked Google Email ${email} to your account!`);
+          }
+        }
+
+        // 3. Fallback for admin if no team document had been set or found yet
+        const savedOwnerGoogle = localStorage.getItem('tm_owner_google_email') || ownerGoogleEmail;
+        if (!tm && email === savedOwnerGoogle.toLowerCase()) {
+          const currentOwnerPhone = localStorage.getItem('tm_owner_phone') || ownerPhone;
+          const currentOwnerPin = localStorage.getItem('tm_owner_pin') || ownerPin;
+          const currentOwnerUsername = localStorage.getItem('tm_owner_username') || ownerUsername;
+
+          const adminMock: TeamMember = {
+            id: 'admin',
+            name: 'Admin',
+            role: 'owner',
+            bizId: '',
+            status: 'active',
+            phone: currentOwnerPhone,
+            pin: currentOwnerPin,
+            googleEmail: email,
+            username: currentOwnerUsername,
+          };
+
+          const nextTeam = [adminMock, ...allStaff.filter(t => t.id !== 'admin' && t.role !== 'owner')];
+          saveTeam(nextTeam);
+          setTeam(nextTeam);
+          tm = adminMock;
+        }
+
+        // 4. Handle matching session user access
         if (tm) {
-          if (tm.status === 'suspended') {
-            showToastMsg('Access Denied: This clerk account is locked or suspended.', true);
-            logAction('Blocked Login Attempt', `Suspended clerk ${tm.name} attempted Google login.`, true, tm.bizId);
+          if (tm.role === 'owner' || tm.id === 'admin') {
+            const hqAdmin: CurrentUser = {
+              role: 'owner',
+              id: 'admin',
+              name: tm.name || 'Admin',
+            };
+            setCurrentUser(hqAdmin);
+            localStorage.setItem('tm_active_session', JSON.stringify(hqAdmin));
+            setOwnerTab('dashboard');
+            logAction('Executive Console Loaded', `Google login success: ${email}`);
+            showToastMsg('Welcome, Administrative Controller!');
+            return;
+          } else {
+            if (tm.status === 'suspended') {
+              showToastMsg('Access Denied: This clerk account is locked or suspended.', true);
+              logAction('Blocked Login Attempt', `Suspended clerk ${tm.name} attempted Google login.`, true, tm.bizId);
+              return;
+            }
+            
+            const sessionUser: CurrentUser = {
+              role: 'employee',
+              id: tm.id,
+              name: tm.name,
+              roleTitle: tm.role,
+              bizId: tm.bizId,
+              status: tm.status,
+            };
+            
+            setCurrentUser(sessionUser);
+            localStorage.setItem('tm_active_session', JSON.stringify(sessionUser));
+            logAction('Register Terminal Login', `${tm.name} authorized via Google.`, false, tm.bizId);
+            showToastMsg(`Welcome back, ${tm.name}`);
             return;
           }
-          
-          const sessionUser: CurrentUser = {
-            role: 'employee',
-            id: tm.id,
-            name: tm.name,
-            roleTitle: tm.role,
-            bizId: tm.bizId,
-            status: tm.status,
-          };
-          
-          setCurrentUser(sessionUser);
-          localStorage.setItem('tm_active_session', JSON.stringify(sessionUser));
-          logAction('Register Terminal Login', `${tm.name} authorized via Google.`, false, tm.bizId);
-          showToastMsg(`Welcome back, ${tm.name}`);
-          return;
         }
         
         showToastMsg(`Access Denied: Google email ${email} is not registered in the system.`, true);
@@ -220,28 +392,6 @@ export default function App() {
       return;
     }
 
-    // A. Check Owner Credentials (supports Phone, Username, or Google Email)
-    const isOwnerMatch = entryClean === ownerPhone || 
-                         entryClean.toLowerCase() === ownerUsername.toLowerCase() || 
-                         (ownerGoogleEmail && entryClean.toLowerCase() === ownerGoogleEmail.toLowerCase());
-
-    if (isOwnerMatch && pinClean === ownerPin) {
-      const hqAdmin: CurrentUser = {
-        role: 'owner',
-        id: 'admin',
-        name: 'Admin',
-      };
-      setCurrentUser(hqAdmin);
-      localStorage.setItem('tm_active_session', JSON.stringify(hqAdmin));
-      setOwnerTab('dashboard');
-      logAction('Executive Console Loaded', 'Consolidated financial reports authenticated and parsed by owner.');
-      showToastMsg('Welcome, Administrative Controller!');
-      setLoginPhone('');
-      setLoginPin('');
-      return;
-    }
-
-    // B. Check Staff List (supports Phone, Username, Google Email, or full Name)
     const allStaff = getTeam();
     const tm = allStaff.find(t => 
       (t.phone && t.phone === entryClean) || 
@@ -262,22 +412,51 @@ export default function App() {
         return;
       }
 
-      const sessionUser: CurrentUser = {
-        role: 'employee',
-        id: tm.id,
-        name: tm.name,
-        roleTitle: tm.role,
-        bizId: tm.bizId,
-        status: tm.status,
-      };
+      // Link Google Email from active Firebase auth if empty simultaneously!
+      if (auth.currentUser && !auth.currentUser.isAnonymous && auth.currentUser.email) {
+        const activeGmail = auth.currentUser.email.toLowerCase();
+        if (!tm.googleEmail || tm.googleEmail.toLowerCase() !== activeGmail) {
+          tm.googleEmail = activeGmail;
+          const updatedTeam = allStaff.map(t => t.id === tm.id ? tm! : t);
+          saveTeam(updatedTeam);
+          setTeam(updatedTeam);
+          logAction('Google Auth Linked', `Linked active Google credential ${activeGmail} to ${tm.name}.`);
+          showToastMsg(`Simultaneously linked Google Email (${activeGmail}) to your profile!`);
+        }
+      }
 
-      setCurrentUser(sessionUser);
-      localStorage.setItem('tm_active_session', JSON.stringify(sessionUser));
-      logAction('Register Terminal Login', `${tm.name} (${tm.role}) authorized session under branch register.`, false, tm.bizId);
-      showToastMsg(`Welcome back, ${tm.name}`);
-      setLoginPhone('');
-      setLoginPin('');
-      return;
+      if (tm.role === 'owner' || tm.id === 'admin') {
+        const hqAdmin: CurrentUser = {
+          role: 'owner',
+          id: 'admin',
+          name: tm.name || 'Admin',
+        };
+        setCurrentUser(hqAdmin);
+        localStorage.setItem('tm_active_session', JSON.stringify(hqAdmin));
+        setOwnerTab('dashboard');
+        logAction('Executive Console Loaded', 'Consolidated financial reports authenticated and parsed by owner.');
+        showToastMsg('Welcome, Administrative Controller!');
+        setLoginPhone('');
+        setLoginPin('');
+        return;
+      } else {
+        const sessionUser: CurrentUser = {
+          role: 'employee',
+          id: tm.id,
+          name: tm.name,
+          roleTitle: tm.role,
+          bizId: tm.bizId,
+          status: tm.status,
+        };
+
+        setCurrentUser(sessionUser);
+        localStorage.setItem('tm_active_session', JSON.stringify(sessionUser));
+        logAction('Register Terminal Login', `${tm.name} (${tm.role}) authorized session under branch register.`, false, tm.bizId);
+        showToastMsg(`Welcome back, ${tm.name}`);
+        setLoginPhone('');
+        setLoginPin('');
+        return;
+      }
     }
 
     showToastMsg('Authorization Failed: No matching account found with that identifier and PIN.', true);
@@ -747,6 +926,99 @@ export default function App() {
     }
   };
 
+  const handleCreateEditRequest = (txId: string, proposed: { amount: number; category?: string; details?: string }) => {
+    const rawTxs = getTransactions();
+    const targetTx = rawTxs.find(t => t.id === txId);
+    if (!targetTx) {
+      showToastMsg('Target transaction not found.', true);
+      return;
+    }
+
+    const nextRequests = getEditRequests();
+    
+    // Check if there is already a pending edit request for this transaction
+    const hasPending = nextRequests.some(r => r.txId === txId && r.status === 'pending');
+    if (hasPending) {
+      showToastMsg('An edit request is already pending for this transaction.', true);
+      return;
+    }
+
+    const req: LogEditRequest = {
+      id: 'req_' + Math.random().toString(36).substring(2, 11),
+      txId,
+      bizId: targetTx.bizId,
+      userId: currentUser?.id || '',
+      userName: currentUser?.name || 'Employee',
+      originalData: {
+        type: targetTx.type,
+        amount: targetTx.amount,
+        category: targetTx.category,
+        details: targetTx.details,
+      },
+      proposedData: {
+        amount: proposed.amount,
+        category: proposed.category,
+        details: proposed.details,
+      },
+      status: 'pending',
+      time: new Date().toISOString(),
+    };
+
+    const updated = [req, ...nextRequests];
+    saveEditRequests(updated);
+    setEditRequests(updated);
+    
+    logAction(
+      'Edit Request Submitted',
+      `Cashier ${currentUser?.name} submitted log edit request for transaction ${txId}. Proposed amount: ${proposed.amount}.`,
+      false,
+      targetTx.bizId
+    );
+
+    showToastMsg('Edit request listed for administrator authorization.');
+  };
+
+  const handleResolveEditRequest = (id: string, action: 'accept' | 'reject') => {
+    const list = getEditRequests();
+    const req = list.find((r) => r.id === id);
+    if (!req) return;
+
+    if (action === 'accept') {
+      const allTx = getTransactions();
+      const updatedTx = allTx.map((tx) => {
+        if (tx.id === req.txId) {
+          return {
+            ...tx,
+            amount: req.proposedData.amount,
+            category: req.proposedData.category || tx.category,
+            details: req.proposedData.details || tx.details,
+          };
+        }
+        return tx;
+      });
+      saveTransactions(updatedTx);
+      setTransactions(updatedTx);
+
+      req.status = 'accepted';
+      logAction(
+        'Edit Request Approved',
+        `Admin accepted log edit request by employee ${req.userName} for transaction ${req.txId}. Updated amount KSh ${req.proposedData.amount.toLocaleString()}.`
+      );
+      showToastMsg('Edit request accepted. Transaction log updated.');
+    } else {
+      req.status = 'rejected';
+      logAction(
+        'Edit Request Rejected',
+        `Admin rejected log edit request by employee ${req.userName} for transaction ${req.txId}.`
+      );
+      showToastMsg('Edit request rejected.');
+    }
+
+    const nextRequests = list.map((r) => (r.id === id ? { ...r, status: req.status } : r));
+    saveEditRequests(nextRequests);
+    setEditRequests(nextRequests);
+  };
+
   // --- VIEW ROUTERS ---
 
   return (
@@ -1059,7 +1331,14 @@ export default function App() {
                   onShowToast={showToastMsg}
                 />
               )}
-              {ownerTab === 'logs' && <OwnerLogs logs={logs} businesses={businesses} />}
+              {ownerTab === 'logs' && (
+                <OwnerLogs
+                  logs={logs}
+                  businesses={businesses}
+                  editRequests={editRequests}
+                  onHandleEditRequest={handleResolveEditRequest}
+                />
+              )}
               {ownerTab === 'settings' && (
                 <OwnerSettings
                   enterpriseName={enterpriseName}
@@ -1067,6 +1346,8 @@ export default function App() {
                   onSaveSettings={handleSaveSettings}
                   ownerPhone={ownerPhone}
                   ownerPin={ownerPin}
+                  ownerUsername={ownerUsername}
+                  ownerGoogleEmail={ownerGoogleEmail}
                 />
               )}
             </main>
@@ -1122,6 +1403,8 @@ export default function App() {
             onLogout={handleLogout}
             onShowToast={showToastMsg}
             onUpdateProfile={handleUpdateEmployeeProfile}
+            onCreateEditRequest={handleCreateEditRequest}
+            editRequests={editRequests}
           />
         </div>
       )}

@@ -10,7 +10,7 @@ import {
   onSnapshot, 
   getDocFromServer
 } from 'firebase/firestore';
-import { Business, Product, TeamMember, Transaction, AuditLog } from './types';
+import { Business, Product, TeamMember, Transaction, AuditLog, LogEditRequest } from './types';
 import { auth, db, initializeAuth } from './firebase';
 
 // Operation Types for handling Firestore errors
@@ -72,6 +72,7 @@ const KEYS = {
   TEAM: 'tm_team',
   TRANSACTIONS: 'tm_transactions',
   LOGS: 'tm_logs',
+  EDIT_REQUESTS: 'tm_edit_requests',
 };
 
 // Memory cache
@@ -80,6 +81,7 @@ let cachedProducts: Product[] = [];
 let cachedTeam: TeamMember[] = [];
 let cachedTransactions: Transaction[] = [];
 let cachedLogs: AuditLog[] = [];
+let cachedEditRequests: LogEditRequest[] = [];
 
 // Event listener registry
 let changeListeners: (() => void)[] = [];
@@ -109,6 +111,7 @@ function loadFromLocalStorage() {
   cachedTeam = JSON.parse(localStorage.getItem(KEYS.TEAM) || '[]');
   cachedTransactions = JSON.parse(localStorage.getItem(KEYS.TRANSACTIONS) || '[]');
   cachedLogs = JSON.parse(localStorage.getItem(KEYS.LOGS) || '[]');
+  cachedEditRequests = JSON.parse(localStorage.getItem(KEYS.EDIT_REQUESTS) || '[]');
 }
 
 // Generic sync handler to propagate mutations to Firestore
@@ -218,6 +221,14 @@ export async function initDB() {
       handleFirestoreError(error, OperationType.GET, 'logs');
     });
 
+    onSnapshot(collection(db, 'edit_requests'), (snap) => {
+      cachedEditRequests = snap.docs.map(doc => doc.data() as LogEditRequest);
+      localStorage.setItem(KEYS.EDIT_REQUESTS, JSON.stringify(cachedEditRequests));
+      notifyListeners();
+    }, (error) => {
+      handleFirestoreError(error, OperationType.GET, 'edit_requests');
+    });
+
   } catch (err) {
     console.error('Failed to initialize or synchronize Firestore collections:', err);
   }
@@ -292,6 +303,20 @@ export function saveLogs(logs: AuditLog[]) {
   localStorage.setItem(KEYS.LOGS, JSON.stringify(logs));
   notifyListeners();
   syncCollectionToFirestore('logs', logs);
+}
+
+export function getEditRequests(): LogEditRequest[] {
+  if (cachedEditRequests.length === 0) {
+    loadFromLocalStorage();
+  }
+  return cachedEditRequests;
+}
+
+export function saveEditRequests(requests: LogEditRequest[]) {
+  cachedEditRequests = requests;
+  localStorage.setItem(KEYS.EDIT_REQUESTS, JSON.stringify(requests));
+  notifyListeners();
+  syncCollectionToFirestore('edit_requests', requests);
 }
 
 // Log actions dynamically
