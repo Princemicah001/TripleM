@@ -23,9 +23,10 @@ interface EmployeeDashboardProps {
   onAddTransaction: (tx: Partial<Transaction>) => void;
   onLogout: () => void;
   onShowToast: (msg: string, isError?: boolean) => void;
+  onUpdateProfile: (updated: TeamMember) => boolean;
 }
 
-type Mode = 'menu' | 'sale' | 'restock' | 'expense' | 'cash_count';
+type Mode = 'menu' | 'sale' | 'restock' | 'expense' | 'cash_count' | 'profile';
 
 export default function EmployeeDashboard({
   currentUser,
@@ -35,12 +36,13 @@ export default function EmployeeDashboard({
   onAddTransaction,
   onLogout,
   onShowToast,
+  onUpdateProfile,
 }: EmployeeDashboardProps) {
   const [mode, setMode] = useState<Mode>('menu');
 
   // Active Branch derived
-  const activeBranch = businesses.find((b) => b.id === currentUser.bizId);
-  const isBranchLocked = currentUser.status === 'suspended' || !activeBranch || activeBranch.status === 'inactive';
+  const activeBranch = businesses.find((b) => b.id === currentUser?.bizId);
+  const isBranchLocked = (currentUser?.status === 'suspended') || !activeBranch || (activeBranch.status === 'inactive');
 
   // --- Sub-modes States ---
   // 1. Record Sale State
@@ -54,9 +56,24 @@ export default function EmployeeDashboard({
   // 3. Log Expense State
   const [expenseAmt, setExpenseAmt] = useState<number | ''>('');
   const [expenseCat, setExpenseCat] = useState('Fuel');
+  const [customExpenseCat, setCustomExpenseCat] = useState('');
 
   // 4. Drawer reconciliation State
   const [cashActual, setCashActual] = useState<number | ''>('');
+
+  // 5. Profile Edit State
+  const [profileName, setProfileName] = useState(currentUser.name || '');
+  const [profileUsername, setProfileUsername] = useState(currentUser.username || '');
+  const [profilePhone, setProfilePhone] = useState(currentUser.phone || '');
+  const [profilePin, setProfilePin] = useState(currentUser.pin || '');
+
+  // Keep profile edit state in sync with updated currentUser prop values
+  React.useEffect(() => {
+    setProfileName(currentUser.name || '');
+    setProfileUsername(currentUser.username || '');
+    setProfilePhone(currentUser.phone || '');
+    setProfilePin(currentUser.pin || '');
+  }, [currentUser]);
 
   const formatCurrency = (val: number) => {
     return 'KSh ' + (val || 0).toLocaleString('en-US');
@@ -201,18 +218,53 @@ export default function EmployeeDashboard({
       return;
     }
 
+    const finalCategory = expenseCat === 'Other' ? (customExpenseCat.trim() || 'Other') : expenseCat;
+
     onAddTransaction({
       type: 'expense',
       amount: Number(expenseAmt),
       bizId: currentUser.bizId,
       userId: currentUser.id,
-      category: expenseCat,
-      details: `Recorded operational cost: ${expenseCat}`,
+      category: finalCategory,
+      details: `Recorded operational cost: ${finalCategory}`,
     });
 
-    onShowToast(`Saved expense of ${formatCurrency(Number(expenseAmt))}`);
+    onShowToast(`Saved expense of ${formatCurrency(Number(expenseAmt))} under ${finalCategory}`);
     setMode('menu');
     setExpenseAmt('');
+    setCustomExpenseCat('');
+  };
+
+  // Profile Edit Submit Handler
+  const handleProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = profileName.trim();
+    const cleanUsername = profileUsername.trim().toLowerCase();
+    const cleanPhone = profilePhone.trim();
+    const cleanPin = profilePin.trim();
+
+    if (!cleanName || !cleanUsername || !cleanPhone || !cleanPin) {
+      onShowToast('Please fill out all required profile fields.', true);
+      return;
+    }
+
+    if (cleanPin.length < 4) {
+      onShowToast('Security PIN must be at least 4 digits.', true);
+      return;
+    }
+
+    const updatedMember: TeamMember = {
+      ...currentUser,
+      name: cleanName,
+      username: cleanUsername,
+      phone: cleanPhone,
+      pin: cleanPin,
+    };
+
+    const success = onUpdateProfile(updatedMember);
+    if (success) {
+      setMode('menu');
+    }
   };
 
   // Drawer Reconciliation Handler
@@ -280,12 +332,26 @@ export default function EmployeeDashboard({
               {currentUser.role}
             </div>
           </div>
-          <button
-            onClick={onLogout}
-            className="p-2 bg-slate-50 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition border border-slate-200/50 cursor-pointer shadow-xs"
-          >
-            <LogOut className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setMode(mode === 'profile' ? 'menu' : 'profile')}
+              className={`p-2 rounded-xl transition border cursor-pointer shadow-xs ${
+                mode === 'profile'
+                  ? 'bg-slate-900 border-slate-900 text-white shadow-md'
+                  : 'bg-slate-50 text-slate-500 border-slate-200/50 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+              title="Edit Profile Settings"
+            >
+              <User className="w-5 h-5" />
+            </button>
+            <button
+              onClick={onLogout}
+              className="p-2 bg-slate-50 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition border border-slate-200/50 cursor-pointer shadow-xs"
+              title="Logout Session"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -643,6 +709,21 @@ export default function EmployeeDashboard({
                     );
                   })}
                 </div>
+
+                {expenseCat === 'Other' && (
+                  <div className="mt-4 animate-slide-up">
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+                      Specify Custom Category Item
+                    </label>
+                    <input
+                      type="text"
+                      className="w-full border border-slate-200 p-3 text-sm rounded-xl outline-none focus:border-slate-350 bg-slate-50 focus:bg-white font-medium"
+                      placeholder="e.g. Stationery, Cleaning, Tea, etc."
+                      value={customExpenseCat}
+                      onChange={(e) => setCustomExpenseCat(e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
 
               <button
@@ -714,6 +795,103 @@ export default function EmployeeDashboard({
               >
                 Save Audit
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* 5. EDIT PROFILE INFORMATION (USERNAME, PASSWORD / PIN, MOBILE NUMBER) */}
+        {mode === 'profile' && (
+          <div className="space-y-4 animate-slide-up">
+            <div className="flex justify-between items-center">
+              <button
+                onClick={() => setMode('menu')}
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back to Menu
+              </button>
+              <span className="text-xs font-bold uppercase tracking-widest text-slate-400 bg-white border border-slate-200 px-3 py-1 rounded-full">
+                Edit Profile
+              </span>
+            </div>
+
+            <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-xs space-y-6">
+              <div className="border-b border-slate-100 pb-4">
+                <h3 className="font-bold text-slate-900 text-base">Profile Settings</h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  Modify your name, username, registered phone number, and security login PIN.
+                </p>
+              </div>
+
+              <form onSubmit={handleProfileSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    Your Full Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition bg-slate-50 focus:bg-white"
+                    placeholder="e.g. John Doe"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition bg-slate-50 focus:bg-white"
+                    placeholder="e.g. johndoe"
+                    value={profileUsername}
+                    onChange={(e) => setProfileUsername(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    Mobile Phone Number
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition bg-slate-50 focus:bg-white"
+                    placeholder="e.g. 0712345678"
+                    value={profilePhone}
+                    onChange={(e) => setProfilePhone(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                    Sign-in PIN code (Password)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={4}
+                    className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-mono text-lg font-bold tracking-widest transition bg-slate-50 focus:bg-white"
+                    placeholder="••••"
+                    value={profilePin}
+                    onChange={(e) => setProfilePin(e.target.value)}
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Your secure PIN code used to authorize register workstation sessions.
+                  </p>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    className="w-full bg-slate-950 text-white font-bold py-3 text-xs uppercase tracking-wider rounded-xl hover:bg-slate-900 transition cursor-pointer shadow-md"
+                  >
+                    Save Profile Changes
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

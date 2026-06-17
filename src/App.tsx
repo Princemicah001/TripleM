@@ -50,6 +50,7 @@ import OwnerTeam from './components/OwnerTeam';
 import OwnerLogs from './components/OwnerLogs';
 import OwnerSettings from './components/OwnerSettings';
 import EmployeeDashboard from './components/EmployeeDashboard';
+import { auth } from './firebase';
 
 export default function App() {
   // Authentication states
@@ -72,7 +73,6 @@ export default function App() {
   const [isForgotMode, setIsForgotMode] = useState(false);
   const [resetPhone, setResetPhone] = useState('');
   const [resetStep, setResetStep] = useState<'phone' | 'otp'>('phone');
-  const [simulatedOtp, setSimulatedOtp] = useState('');
   const [enteredOtp, setEnteredOtp] = useState('');
   const [newPin, setNewPin] = useState('');
 
@@ -87,11 +87,21 @@ export default function App() {
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
 
   // Core collections synced from Storage
-  const [businesses, setBusinesses] = useState<Business[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [team, setTeam] = useState<TeamMember[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [businesses, setBusinesses] = useState<Business[]>(() => {
+    try { return getBusinesses(); } catch { return []; }
+  });
+  const [products, setProducts] = useState<Product[]>(() => {
+    try { return getProducts(); } catch { return []; }
+  });
+  const [team, setTeam] = useState<TeamMember[]>(() => {
+    try { return getTeam(); } catch { return []; }
+  });
+  const [transactions, setTransactions] = useState<Transaction[]>(() => {
+    try { return getTransactions(); } catch { return []; }
+  });
+  const [logs, setLogs] = useState<AuditLog[]>(() => {
+    try { return getLogs(); } catch { return []; }
+  });
 
   // Toast status
   const [toast, setToast] = useState<{ message: string; isError?: boolean } | null>(null);
@@ -206,12 +216,16 @@ export default function App() {
     const pinClean = loginPin.trim();
 
     if (!entryClean || !pinClean) {
-      showToastMsg('Please enter both Phone Number/Username and Login PIN.', true);
+      showToastMsg('Please enter both your account identifier and Log-In PIN.', true);
       return;
     }
 
-    // A. Check Owner Credentials
-    if ((entryClean === ownerPhone || entryClean.toLowerCase() === ownerUsername.toLowerCase()) && pinClean === ownerPin) {
+    // A. Check Owner Credentials (supports Phone, Username, or Google Email)
+    const isOwnerMatch = entryClean === ownerPhone || 
+                         entryClean.toLowerCase() === ownerUsername.toLowerCase() || 
+                         (ownerGoogleEmail && entryClean.toLowerCase() === ownerGoogleEmail.toLowerCase());
+
+    if (isOwnerMatch && pinClean === ownerPin) {
       const hqAdmin: CurrentUser = {
         role: 'owner',
         id: 'admin',
@@ -227,11 +241,12 @@ export default function App() {
       return;
     }
 
-    // B. Check Staff List
+    // B. Check Staff List (supports Phone, Username, Google Email, or full Name)
     const allStaff = getTeam();
     const tm = allStaff.find(t => 
       (t.phone && t.phone === entryClean) || 
       (t.username && t.username.toLowerCase() === entryClean.toLowerCase()) ||
+      (t.googleEmail && t.googleEmail.toLowerCase() === entryClean.toLowerCase()) ||
       t.name.toLowerCase() === entryClean.toLowerCase()
     );
     
@@ -265,95 +280,113 @@ export default function App() {
       return;
     }
 
-    showToastMsg('Authorization Failed: Invalid username/phone or security PIN.', true);
+    showToastMsg('Authorization Failed: No matching account found with that identifier and PIN.', true);
   };
 
-  // --- Forgotten Password / OTP Reset Handlers ---
+  // --- Forgotten Password / Challenge-Response Reset Handlers ---
   const handleRequestOtp = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanInput = resetPhone.trim();
     if (!cleanInput) {
-      showToastMsg('Please enter a valid Phone Number or Username to verify.', true);
+      showToastMsg('Please enter your Username, Email, or Employee Name to verify.', true);
       return;
     }
 
     // Check matches
-    const isOwnerMatch = cleanInput === ownerPhone || cleanInput.toLowerCase() === ownerUsername.toLowerCase();
+    const isOwnerMatch = cleanInput.toLowerCase() === ownerUsername.toLowerCase() || 
+                         (ownerGoogleEmail && cleanInput.toLowerCase() === ownerGoogleEmail.toLowerCase()) || 
+                         cleanInput === ownerPhone;
+
     const matchedTeammate = team.find(t => 
-      (t.phone && t.phone === cleanInput) || 
       (t.username && t.username.toLowerCase() === cleanInput.toLowerCase()) ||
-      t.name.toLowerCase() === cleanInput.toLowerCase()
+      (t.googleEmail && t.googleEmail.toLowerCase() === cleanInput.toLowerCase()) ||
+      t.name.toLowerCase() === cleanInput.toLowerCase() ||
+      (t.phone && t.phone === cleanInput)
     );
 
     if (!isOwnerMatch && !matchedTeammate) {
-      showToastMsg('Security Error: No registered account is associated with this Username or Phone.', true);
+      showToastMsg('Security Error: No registered account is associated with this Username, Email, or Name.', true);
       return;
     }
 
-    const targetPhone = isOwnerMatch ? ownerPhone : (matchedTeammate?.phone || '');
-    setResetPhone(targetPhone);
-
-    // Generate random 4-digit numeric OTP code
-    const otpCode = Math.floor(1000 + Math.random() * 9000).toString();
-    setSimulatedOtp(otpCode);
     setResetStep('otp');
-
-    logAction('OTP Dispatch Simulated', `Recovery token ${otpCode} requested and routed to registers phone link ${targetPhone}.`);
-    showToastMsg(`[SMS SIMULATOR] Your pin reset code is: ${otpCode}`);
+    logAction('Recovery Challenge Initiated', `Account found for ${cleanInput}. Security validation prompt dispatched.`);
+    showToastMsg('Account found! Please confirm your registered mobile phone number to change your password.');
   };
 
   const handleConfirmResetPin = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanOtp = enteredOtp.trim();
+    const cleanChallenge = enteredOtp.trim(); // enteredOtp represents "Phone confirmation challenge"
     const cleanNewPin = newPin.trim();
 
-    if (!cleanOtp || !cleanNewPin) {
-      showToastMsg('Please enter both the OTP verification code and your new PIN.', true);
-      return;
-    }
-
-    if (cleanOtp !== simulatedOtp) {
-      showToastMsg('Verification Failed: Incorrect OTP confirmation token.', true);
+    if (!cleanChallenge || !cleanNewPin) {
+      showToastMsg('Please enter both your registered Phone number and your new password.', true);
       return;
     }
 
     if (cleanNewPin.length < 4) {
-      showToastMsg('Security requirement not met: PIN must be at least 4 digits.', true);
+      showToastMsg('Security requirement not met: Password must be at least 4 characters.', true);
       return;
     }
 
-    const cleanPhone = resetPhone.trim();
-    if (cleanPhone === ownerPhone) {
+    const cleanInput = resetPhone.trim();
+    const isOwnerMatch = cleanInput.toLowerCase() === ownerUsername.toLowerCase() || 
+                         (ownerGoogleEmail && cleanInput.toLowerCase() === ownerGoogleEmail.toLowerCase()) || 
+                         cleanInput === ownerPhone;
+
+    const matchedTeammate = team.find(t => 
+      (t.username && t.username.toLowerCase() === cleanInput.toLowerCase()) ||
+      (t.googleEmail && t.googleEmail.toLowerCase() === cleanInput.toLowerCase()) ||
+      t.name.toLowerCase() === cleanInput.toLowerCase() ||
+      (t.phone && t.phone === cleanInput)
+    );
+
+    let isVerified = false;
+
+    if (isOwnerMatch) {
+      if (cleanChallenge === ownerPhone) {
+        isVerified = true;
+      }
+    } else if (matchedTeammate) {
+      if (matchedTeammate.phone && cleanChallenge === matchedTeammate.phone) {
+        isVerified = true;
+      }
+    }
+
+    if (!isVerified) {
+      showToastMsg('Security Error: The confirmation phone number entered does not match our records for this account.', true);
+      return;
+    }
+
+    // Apply the password update
+    if (isOwnerMatch) {
       setOwnerPin(cleanNewPin);
       localStorage.setItem('tm_owner_pin', cleanNewPin);
-      logAction('Administrative PIN Recovery', 'Administrative master security sign-in key reconfigured.');
-    } else {
-      // Crew update
+      logAction('Administrative Password Recovery', 'Administrative master security sign-in key reconfigured under identity challenge.');
+    } else if (matchedTeammate) {
       const updatedCrew = team.map(member => {
-        if (member.phone === cleanPhone) {
+        if (member.id === matchedTeammate.id) {
           return { ...member, pin: cleanNewPin };
         }
         return member;
       });
 
-      const targetMember = team.find(member => member.phone === cleanPhone);
       saveTeam(updatedCrew);
       setTeam(updatedCrew);
-      logAction('Staff Register Reset', `Crew attendant ${targetMember?.name || 'unknown'} PIN code reset successfully.`, false, targetMember?.bizId || null);
+      logAction('Staff Register Reset', `Crew attendant ${matchedTeammate.name} password reset successfully.`, false, matchedTeammate.bizId || null);
     }
 
-    showToastMsg('Success! Your password / PIN key has been updated.');
+    showToastMsg('Success! Your password has been updated.');
     
     // Clear recovery states and route back
     setIsForgotMode(false);
     setResetPhone('');
     setResetStep('phone');
-    setSimulatedOtp('');
     setEnteredOtp('');
     setNewPin('');
 
-    // Prepopulate user number for instant sign-in convenience
-    setLoginPhone(cleanPhone);
+    // Prepopulate credentials for instant sign-in convenience
+    setLoginPhone(cleanInput);
     setLoginPin('');
   };
 
@@ -469,6 +502,61 @@ export default function App() {
     }
 
     refreshAllState();
+  };
+
+  // Self-service employee profile update handler
+  const handleUpdateEmployeeProfile = (updatedMember: TeamMember) => {
+    // 1. Check duplicate username
+    if (updatedMember.username) {
+      const duplicateUsername = team.some(
+        (t) => t.id !== updatedMember.id && t.username?.toLowerCase() === updatedMember.username?.toLowerCase()
+      );
+      if (duplicateUsername) {
+        showToastMsg('Validation Error: The username is already taken by another staff member.', true);
+        return false;
+      }
+    }
+
+    // 2. Check duplicate phone
+    if (updatedMember.phone) {
+      const duplicatePhone = team.some(
+        (t) => t.id !== updatedMember.id && t.phone === updatedMember.phone
+      );
+      if (duplicatePhone) {
+        showToastMsg('Validation Error: The phone number is already registered to another staff member.', true);
+        return false;
+      }
+    }
+
+    // 3. Update team list in memory and database
+    const updatedTeam = team.map((member) => {
+      if (member.id === updatedMember.id) {
+        return updatedMember;
+      }
+      return member;
+    });
+
+    saveTeam(updatedTeam);
+    setTeam(updatedTeam);
+
+    // 4. Update current active user session
+    if (currentUser?.id === updatedMember.id) {
+      const nextSession: CurrentUser = {
+        ...currentUser,
+        name: updatedMember.name,
+      };
+      setCurrentUser(nextSession);
+      localStorage.setItem('tm_active_session', JSON.stringify(nextSession));
+    }
+
+    logAction(
+      'Profile Self-Updated',
+      `Employee ${updatedMember.name} successfully updated their username, phone, or PIN.`,
+      false,
+      updatedMember.bizId
+    );
+    showToastMsg('Profile changes saved successfully!');
+    return true;
   };
 
   // 2. Branch setups
@@ -688,19 +776,10 @@ export default function App() {
               </div>
               <h1 className="text-lg font-semibold text-slate-900 tracking-tight">{enterpriseName}</h1>
               <p className="text-slate-400 text-xs mt-1">
-                {isForgotMode ? 'Reset your PIN' : 'Sign in to continue'}
+                {isForgotMode ? 'Reset your password' : 'Sign in to continue'}
               </p>
             </div>
 
-            {/* Simulated SMS Alert payload presentation built for testing preview */}
-            {isForgotMode && simulatedOtp && (
-              <div className="mb-4 bg-amber-50/75 border border-amber-200/40 p-3 rounded-xl text-xs text-amber-900 text-center animate-pulse">
-                <span className="block text-[10px] text-amber-700 font-bold uppercase tracking-wider mb-1">Simulated Session OTP:</span>
-                <span className="font-mono font-extrabold bg-white text-slate-900 border border-amber-200 px-2 py-0.5 rounded text-sm">
-                  {simulatedOtp}
-                </span>
-              </div>
-            )}
 
             {!isForgotMode ? (
               /* A. Primary Login Form with Google & Credentials options */
@@ -730,7 +809,7 @@ export default function App() {
                 <form onSubmit={handlePhoneLoginSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-500 mb-1.5">
-                      Username or Phone Number
+                      Username, Phone, or Email
                     </label>
                     <input
                       type="text"
@@ -738,14 +817,14 @@ export default function App() {
                       value={loginPhone}
                       onChange={(e) => setLoginPhone(e.target.value)}
                       className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
-                      placeholder="e.g. janedoe"
+                      placeholder="e.g. admin, name@gmail.com, or phone"
                     />
                   </div>
 
                   <div>
                     <div className="flex justify-between items-center mb-1.5">
                       <label className="block text-xs font-medium text-slate-500">
-                        Security PIN
+                        Password
                       </label>
                       <button
                         type="button"
@@ -756,18 +835,16 @@ export default function App() {
                         }}
                         className="text-xs text-slate-400 hover:text-slate-900 transition-colors cursor-pointer"
                       >
-                        Forgot PIN?
+                        Forgot Password?
                       </button>
                     </div>
                     <input
                       type="password"
-                      pattern="[0-9]*"
-                      maxLength={8}
                       required
                       value={loginPin}
                       onChange={(e) => setLoginPin(e.target.value)}
-                      className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium tracking-widest text-center focus:tracking-widest transition"
-                      placeholder="••••"
+                      className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
+                      placeholder="Password"
                     />
                   </div>
 
@@ -780,16 +857,16 @@ export default function App() {
                 </form>
               </div>
             ) : (
-              /* B. Password Recovery / OTP reset wizard flow */
+              /* B. Password Recovery / Challenge-Response reset flow */
               <div>
                 {resetStep === 'phone' ? (
                   <form onSubmit={handleRequestOtp} className="space-y-4">
                     <div>
-                      <p className="text-slate-400 text-xs mb-4 text-center leading-relaxed">
-                        Enter your username or phone number to receive a temporary reset code.
+                      <p className="text-slate-400 text-xs mb-4 text-center leading-relaxed font-sans">
+                        Enter your registered Username, Google Email, or Account Name to find your account.
                       </p>
                       <label className="block text-xs font-medium text-slate-500 mb-1.5">
-                        Username / Phone Number
+                        Username / Google Email / Name
                       </label>
                       <input
                         type="text"
@@ -797,7 +874,7 @@ export default function App() {
                         value={resetPhone}
                         onChange={(e) => setResetPhone(e.target.value)}
                         className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
-                        placeholder="e.g. janedoe"
+                        placeholder="Enter username, email, or name"
                       />
                     </div>
 
@@ -805,7 +882,7 @@ export default function App() {
                       type="submit"
                       className="w-full bg-slate-900 hover:bg-slate-950 text-white py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider transition active:scale-98 cursor-pointer shadow-md mt-2"
                     >
-                      Request Code
+                      Verify Identity
                     </button>
 
                     <button
@@ -820,38 +897,35 @@ export default function App() {
                   <form onSubmit={handleConfirmResetPin} className="space-y-4">
                     <div>
                       <p className="text-slate-400 text-xs mb-4 text-center leading-relaxed">
-                        Enter the verification code and set your new security PIN.
+                        Authorize by entering the registered mobile phone number associated with your account.
                       </p>
                       
                       <div className="space-y-3.5">
                         <div>
                           <label className="block text-xs font-medium text-slate-500 mb-1.5">
-                            OTP Code
+                            Confirm Registered Mobile Number
                           </label>
                           <input
-                            type="text"
-                            maxLength={4}
+                            type="tel"
                             required
                             value={enteredOtp}
                             onChange={(e) => setEnteredOtp(e.target.value)}
-                            className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-mono font-bold text-center tracking-widest"
-                            placeholder="••••"
+                            className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
+                            placeholder="e.g. 0712345678"
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-medium text-slate-500 mb-1.5">
-                            New PIN
+                            New Password
                           </label>
                           <input
                             type="password"
-                            pattern="[0-9]*"
-                            maxLength={8}
                             required
                             value={newPin}
                             onChange={(e) => setNewPin(e.target.value)}
-                            className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium tracking-widest text-center focus:tracking-widest"
-                            placeholder="••••"
+                            className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
+                            placeholder="New Password"
                           />
                         </div>
                       </div>
@@ -861,7 +935,7 @@ export default function App() {
                       type="submit"
                       className="w-full bg-slate-900 hover:bg-slate-950 text-white py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider transition active:scale-98 cursor-pointer shadow-md mt-2"
                     >
-                      Confirm New PIN
+                      Update Password &amp; Log In
                     </button>
 
                     <button
@@ -1030,13 +1104,24 @@ export default function App() {
         // 3. EMPLOYEE / CASHIER WORKSTATION VIEW
         <div className="flex-1 flex flex-col w-full animate-fade-in bg-slate-50 min-h-screen">
           <EmployeeDashboard
-            currentUser={team.find((t) => t.id === currentUser.id)!}
+            currentUser={
+              team.find((t) => t.id === currentUser?.id) || {
+                id: currentUser?.id || '',
+                name: currentUser?.name || '',
+                role: currentUser?.roleTitle || 'attendant',
+                bizId: currentUser?.bizId || '',
+                status: currentUser?.status || 'active',
+                phone: '',
+                pin: '',
+              }
+            }
             businesses={businesses}
             products={products}
             transactions={transactions}
             onAddTransaction={handleAddTransaction}
             onLogout={handleLogout}
             onShowToast={showToastMsg}
+            onUpdateProfile={handleUpdateEmployeeProfile}
           />
         </div>
       )}

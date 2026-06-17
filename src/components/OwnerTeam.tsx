@@ -24,7 +24,7 @@ export default function OwnerTeam({
   const [role, setRole] = useState('');
   const [bizId, setBizId] = useState('');
   const [phone, setPhone] = useState('');
-  const [pin, setPin] = useState('');
+  const [pin, setPin] = useState('12345678');
   const [googleEmail, setGoogleEmail] = useState('');
   const [username, setUsername] = useState('');
 
@@ -34,17 +34,17 @@ export default function OwnerTeam({
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !role.trim() || !bizId || !phone.trim() || !pin.trim()) {
-      onShowToast('All input fields, including Phone and PIN, are required.', true);
+    if (!name.trim() || !role.trim() || !bizId || !phone.trim()) {
+      onShowToast('All input fields, including Phone, are required.', true);
       return;
     }
-    onAddTeamMember(name, role, bizId, phone.trim(), pin.trim(), googleEmail.trim() || undefined, username.trim() || undefined);
+    onAddTeamMember(name, role, bizId, phone.trim(), '12345678', googleEmail.trim() || undefined, username.trim() || undefined);
     setModalOpen(false);
     setName('');
     setRole('');
     setBizId('');
     setPhone('');
-    setPin('');
+    setPin('12345678');
     setGoogleEmail('');
     setUsername('');
   };
@@ -54,7 +54,7 @@ export default function OwnerTeam({
     setRole('');
     setBizId(businesses[0]?.id || '');
     setPhone('');
-    setPin('');
+    setPin('12345678');
     setGoogleEmail('');
     setUsername('');
     setModalOpen(true);
@@ -119,7 +119,7 @@ export default function OwnerTeam({
                   <div className="flex gap-2 flex-wrap items-center text-[10px] text-slate-500 mt-1.5 font-mono">
                     {t.username && <span className="bg-slate-50 px-1.5 py-0.5 border border-slate-100 rounded text-slate-600">User: <strong>{t.username}</strong></span>}
                     <span className="bg-slate-50 px-1.5 py-0.5 border border-slate-100 rounded text-slate-600">Phone: <strong>{t.phone}</strong></span>
-                    <span className="bg-slate-50 px-1.5 py-0.5 border border-slate-100 rounded text-slate-600">PIN: <strong>{t.pin}</strong></span>
+                    <span className="bg-slate-50 px-1.5 py-0.5 border border-slate-100 rounded text-slate-600">Password: <strong>{t.pin}</strong></span>
                     {t.googleEmail && <span className="bg-indigo-50 px-1.5 py-0.5 border border-indigo-100 rounded text-indigo-700">Google: <strong>{t.googleEmail}</strong></span>}
                   </div>
                 </div>
@@ -250,35 +250,21 @@ export default function OwnerTeam({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full border border-slate-200 p-3 text-xs rounded-xl outline-none focus:border-slate-900 font-sans font-semibold"
-                    placeholder="e.g. 0787654321"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
-                    Login PIN
-                  </label>
-                  <input
-                    type="password"
-                    pattern="[0-9]*"
-                    maxLength={8}
-                    required
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    className="w-full border border-slate-200 p-3 text-xs rounded-xl outline-none focus:border-slate-900 font-sans font-semibold text-center tracking-widest"
-                    placeholder="e.g. 1234"
-                  />
-                </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full border border-slate-200 p-3 text-xs rounded-xl outline-none focus:border-slate-900 font-sans font-semibold"
+                  placeholder="e.g. 0787654321"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Employee password is system-assigned to <span className="font-bold">12345678</span>. They can update it using the "Forgot Password" link on login.
+                </p>
               </div>
 
               <button
