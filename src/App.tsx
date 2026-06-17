@@ -678,38 +678,38 @@ export default function App() {
 
       {/* 1. Standard Minimal Login Gateway OR Forgot Password Recovery */}
       {!currentUser ? (
-        <div className="flex-1 flex flex-col justify-center items-center px-4 bg-slate-50 w-full min-h-screen py-12">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 w-full max-w-sm shadow-[0_15px_40px_-5px_rgba(0,0,0,0.05)]">
+        <div className="flex-1 flex flex-col justify-center items-center px-4 bg-[#f8fafc] w-full min-h-screen py-12">
+          <div className="bg-white border border-slate-100 rounded-2xl p-6 sm:p-8 w-full max-w-sm shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
             
-            {/* Logo */}
-            <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-xl shadow-slate-950/15">
-              <BarChart2 className="text-white w-8 h-8 shrink-0" />
+            {/* Header / Logo */}
+            <div className="text-center mb-6">
+              <div className="w-12 h-12 bg-slate-900 rounded-xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-slate-950/10">
+                <BarChart2 className="text-white w-6 h-6 shrink-0" />
+              </div>
+              <h1 className="text-lg font-semibold text-slate-900 tracking-tight">{enterpriseName}</h1>
+              <p className="text-slate-400 text-xs mt-1">
+                {isForgotMode ? 'Reset your PIN' : 'Sign in to continue'}
+              </p>
             </div>
-            
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight text-center">{enterpriseName}</h1>
-            <p className="text-slate-400 text-[9px] mt-1 font-extrabold uppercase tracking-widest mb-6 text-center">
-              {isForgotMode ? 'Credential Security Recovery' : 'Business Dashboard Login'}
-            </p>
 
             {/* Simulated SMS Alert payload presentation built for testing preview */}
             {isForgotMode && simulatedOtp && (
-              <div className="mb-5 bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl text-xs font-medium leading-relaxed select-text text-center animate-pulse">
-                <span className="block font-bold text-[10px] text-amber-700 uppercase tracking-wider mb-1">Simulated SMS Verification Sent:</span>
-                <span>Verification code is: </span>
-                <strong className="font-extrabold font-mono text-slate-950 text-sm bg-white border border-amber-300 px-2 py-0.5 rounded leading-none inline-block">
+              <div className="mb-4 bg-amber-50/75 border border-amber-200/40 p-3 rounded-xl text-xs text-amber-900 text-center animate-pulse">
+                <span className="block text-[10px] text-amber-700 font-bold uppercase tracking-wider mb-1">Simulated Session OTP:</span>
+                <span className="font-mono font-extrabold bg-white text-slate-900 border border-amber-200 px-2 py-0.5 rounded text-sm">
                   {simulatedOtp}
-                </strong>
+                </span>
               </div>
             )}
 
             {!isForgotMode ? (
               /* A. Primary Login Form with Google & Credentials options */
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {/* Google Sign-In secure authentication button */}
                 <button
                   type="button"
                   onClick={handleGoogleSignIn}
-                  className="w-full flex items-center justify-center gap-2.5 bg-white border border-slate-200 hover:border-slate-350 text-slate-700 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider hover:bg-slate-50 transition active:scale-98 cursor-pointer shadow-xs"
+                  className="w-full flex items-center justify-center gap-2 bg-slate-50 border border-slate-200/70 hover:bg-slate-100 text-slate-700 font-medium py-2.5 px-4 rounded-xl text-sm transition active:scale-98 cursor-pointer"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none">
                     <path fillRule="evenodd" clipRule="evenodd" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -717,19 +717,19 @@ export default function App() {
                     <path fillRule="evenodd" clipRule="evenodd" d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.08H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.92l3.66-2.82z" fill="#FBBC05" />
                     <path fillRule="evenodd" clipRule="evenodd" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.08l3.66 2.82c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
                   </svg>
-                  <span>Sign In with Google</span>
+                  <span>Sign in with Google</span>
                 </button>
 
                 {/* Or Divider */}
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 py-1">
                   <div className="flex-1 h-px bg-slate-100"></div>
-                  <span className="text-[9px] font-bold text-slate-350 uppercase tracking-widest">or use credentials</span>
+                  <span className="text-[10px] text-slate-400 capitalize">or</span>
                   <div className="flex-1 h-px bg-slate-100"></div>
                 </div>
 
                 <form onSubmit={handlePhoneLoginSubmit} className="space-y-4">
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+                    <label className="block text-xs font-medium text-slate-500 mb-1.5">
                       Username or Phone Number
                     </label>
                     <input
@@ -737,14 +737,14 @@ export default function App() {
                       required
                       value={loginPhone}
                       onChange={(e) => setLoginPhone(e.target.value)}
-                      className="w-full border border-slate-200 px-4 py-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
-                      placeholder="e.g. janedoe or 0787654321"
+                      className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
+                      placeholder="e.g. janedoe"
                     />
                   </div>
 
                   <div>
                     <div className="flex justify-between items-center mb-1.5">
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                      <label className="block text-xs font-medium text-slate-500">
                         Security PIN
                       </label>
                       <button
@@ -754,7 +754,7 @@ export default function App() {
                           setResetPhone(loginPhone);
                           setResetStep('phone');
                         }}
-                        className="text-[10px] font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
+                        className="text-xs text-slate-400 hover:text-slate-900 transition-colors cursor-pointer"
                       >
                         Forgot PIN?
                       </button>
@@ -766,16 +766,16 @@ export default function App() {
                       required
                       value={loginPin}
                       onChange={(e) => setLoginPin(e.target.value)}
-                      className="w-full border border-slate-200 px-4 py-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium tracking-widest text-center focus:tracking-widest"
+                      className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium tracking-widest text-center focus:tracking-widest transition"
                       placeholder="••••"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full bg-slate-950 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-slate-900 transition active:scale-98 cursor-pointer shadow-md mt-2"
+                    className="w-full bg-slate-900 hover:bg-slate-950 text-white py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider transition active:scale-98 cursor-pointer shadow-md shadow-slate-900/5 mt-2"
                   >
-                    Authorize Session
+                    Sign In
                   </button>
                 </form>
               </div>
@@ -785,10 +785,10 @@ export default function App() {
                 {resetStep === 'phone' ? (
                   <form onSubmit={handleRequestOtp} className="space-y-4">
                     <div>
-                      <p className="text-slate-500 text-xs mb-4 leading-relaxed text-center">
-                        Please enter your registered Username or Phone Number to request a secure OTP reset token.
+                      <p className="text-slate-400 text-xs mb-4 text-center leading-relaxed">
+                        Enter your username or phone number to receive a temporary reset code.
                       </p>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
+                      <label className="block text-xs font-medium text-slate-500 mb-1.5">
                         Username / Phone Number
                       </label>
                       <input
@@ -796,37 +796,37 @@ export default function App() {
                         required
                         value={resetPhone}
                         onChange={(e) => setResetPhone(e.target.value)}
-                        className="w-full border border-slate-200 px-4 py-3 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium"
-                        placeholder="e.g. janedoe or 0787..."
+                        className="w-full border border-slate-200/80 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-sans font-medium transition"
+                        placeholder="e.g. janedoe"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full bg-slate-950 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-slate-900 transition active:scale-98 cursor-pointer shadow-md mt-2"
+                      className="w-full bg-slate-900 hover:bg-slate-950 text-white py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider transition active:scale-98 cursor-pointer shadow-md mt-2"
                     >
-                      Verify Identity
+                      Request Code
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setIsForgotMode(false)}
-                      className="w-full text-center text-xs font-bold text-slate-500 hover:text-slate-800 py-1 transition cursor-pointer mt-2"
+                      className="w-full text-center text-xs font-medium text-slate-400 hover:text-slate-700 py-1 transition cursor-pointer mt-2"
                     >
-                      Back to Sign In
+                      Cancel
                     </button>
                   </form>
                 ) : (
                   <form onSubmit={handleConfirmResetPin} className="space-y-4">
                     <div>
-                      <p className="text-slate-500 text-xs mb-4 leading-relaxed text-center">
-                        A secure OTP verification code has been dispatched. Enter detail credentials below to set a new PIN.
+                      <p className="text-slate-400 text-xs mb-4 text-center leading-relaxed">
+                        Enter the verification code and set your new security PIN.
                       </p>
                       
-                      <div className="space-y-3">
+                      <div className="space-y-3.5">
                         <div>
-                          <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
-                            OTP Verification Code
+                          <label className="block text-xs font-medium text-slate-500 mb-1.5">
+                            OTP Code
                           </label>
                           <input
                             type="text"
@@ -835,13 +835,13 @@ export default function App() {
                             value={enteredOtp}
                             onChange={(e) => setEnteredOtp(e.target.value)}
                             className="w-full border border-slate-200 px-4 py-2.5 text-sm rounded-xl outline-none focus:border-slate-900 font-mono font-bold text-center tracking-widest"
-                            placeholder="e.g. 1234"
+                            placeholder="••••"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
-                            New Secret PIN
+                          <label className="block text-xs font-medium text-slate-500 mb-1.5">
+                            New PIN
                           </label>
                           <input
                             type="password"
@@ -859,7 +859,7 @@ export default function App() {
 
                     <button
                       type="submit"
-                      className="w-full bg-slate-950 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-slate-900 transition active:scale-98 cursor-pointer shadow-md mt-2"
+                      className="w-full bg-slate-900 hover:bg-slate-950 text-white py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider transition active:scale-98 cursor-pointer shadow-md mt-2"
                     >
                       Confirm New PIN
                     </button>
@@ -867,9 +867,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setResetStep('phone')}
-                      className="w-full text-center text-xs font-bold text-slate-500 hover:text-slate-800 py-1 transition cursor-pointer mt-2"
+                      className="w-full text-center text-xs font-medium text-slate-400 hover:text-slate-700 py-1 transition cursor-pointer mt-2"
                     >
-                      Change Username / Phone
+                      Back
                     </button>
                   </form>
                 )}
